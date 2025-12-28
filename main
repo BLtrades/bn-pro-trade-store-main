@@ -1,0 +1,203 @@
+// =================== pages/index.js ===================
+export default function Home() {
+  return (
+    <div className="min-h-screen flex items-center justify-center">
+      <h1 className="text-4xl font-bold">Welcome to BN Pro Trade Store</h1>
+    </div>
+  );
+}
+
+// =================== pages/admin/dashboard.js ===================
+import { useEffect, useState } from 'react';
+
+export default function AdminDashboard() {
+  const [tradeUsers, setTradeUsers] = useState([]);
+  const [orders, setOrders] = useState([]);
+
+  useEffect(() => {
+    async function fetchTradeUsers() {
+      setTradeUsers([
+        { email: 'business1@example.com', multiplier: 0.7 },
+        { email: 'business2@example.com', multiplier: 0.65 },
+      ]);
+    }
+
+    async function fetchOrders() {
+      const res = await fetch('/api/shopify-orders');
+      const data = await res.json();
+      setOrders(data.orders || []);
+    }
+
+    fetchTradeUsers();
+    fetchOrders();
+  }, []);
+
+  return (
+    <div className="max-w-7xl mx-auto p-6">
+      <h1 className="text-3xl font-bold mb-6">Admin Dashboard</h1>
+
+      <section className="mb-10">
+        <h2 className="text-2xl font-semibold mb-4">Trade Users</h2>
+        <table className="w-full border rounded">
+          <thead className="bg-gray-100">
+            <tr>
+              <th className="p-2 border">Email</th>
+              <th className="p-2 border">Trade Price Multiplier</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tradeUsers.map((user, i) => (
+              <tr key={i} className="text-center">
+                <td className="p-2 border">{user.email}</td>
+                <td className="p-2 border">{user.multiplier}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2 className="text-2xl font-semibold mb-4">Recent Orders</h2>
+        <table className="w-full border rounded">
+          <thead className="bg-gray-100">
+            <tr>
+              <th className="p-2 border">Order ID</th>
+              <th className="p-2 border">Customer</th>
+              <th className="p-2 border">Total</th>
+              <th className="p-2 border">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {orders.map((order, i) => (
+              <tr key={i} className="text-center">
+                <td className="p-2 border">{order.id}</td>
+                <td className="p-2 border">{order.customer}</td>
+                <td className="p-2 border">${order.total}</td>
+                <td className="p-2 border">{order.status}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  );
+}
+
+// =================== pages/api/shopify-orders.js ===================
+export default async function handler(req, res) {
+  const SHOPIFY_STORE_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN;
+  const SHOPIFY_STOREFRONT_ACCESS_TOKEN = process.env.SHOPIFY_STOREFRONT_ACCESS_TOKEN;
+
+  const query = `
+    {
+      orders(first: 20) {
+        edges {
+          node {
+            id
+            name
+            totalPriceV2 { amount currencyCode }
+            customer { email }
+            financialStatus
+          }
+        }
+      }
+    }
+  `;
+
+  try {
+    const response = await fetch(`https://${SHOPIFY_STORE_DOMAIN}/api/2025-10/graphql.json`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Storefront-Access-Token': SHOPIFY_STOREFRONT_ACCESS_TOKEN,
+      },
+      body: JSON.stringify({ query }),
+    });
+
+    const data = await response.json();
+
+    const orders = data?.data?.orders?.edges?.map(edge => ({
+      id: edge.node.id,
+      customer: edge.node.customer?.email || 'Guest',
+      total: edge.node.totalPriceV2.amount,
+      status: edge.node.financialStatus,
+    })) || [];
+
+    res.status(200).json({ orders });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to fetch orders' });
+  }
+}
+
+// =================== lib/mongodb.js ===================
+import { MongoClient } from "mongodb";
+
+const uri = process.env.MONGODB_URI;
+let client;
+let clientPromise;
+
+if (!uri) throw new Error("Add MONGODB_URI to .env");
+
+if (process.env.NODE_ENV === "development") {
+  if (!global._mongoClientPromise) {
+    client = new MongoClient(uri);
+    global._mongoClientPromise = client.connect();
+  }
+  clientPromise = global._mongoClientPromise;
+} else {
+  client = new MongoClient(uri);
+  clientPromise = client.connect();
+}
+
+export default clientPromise;
+
+// =================== mock_trade_users.json ===================
+[
+  {"email": "business1@example.com", "multiplier": 0.7},
+  {"email": "business2@example.com", "multiplier": 0.65}
+]
+
+// =================== push_to_github.sh ===================
+#!/bin/bash
+# Script to initialize Git and push to GitHub
+GITHUB_USERNAME="your-username"
+GITHUB_REPO="bn-pro-trade-store"
+GITHUB_TOKEN="your-token"
+
+git init
+git add .
+git commit -m "Initial commit"
+git branch -M main
+git remote add origin https://$GITHUB_USERNAME:$GITHUB_TOKEN@github.com/$GITHUB_USERNAME/$GITHUB_REPO.git
+git push -u origin main
+
+# =================== deploy_bnpro_vercel.sh ===================
+#!/bin/bash
+# Script to deploy BN Pro Trade Store to Vercel
+VERCEL_TOKEN="your-vercel-token"
+vercel --prod --token $VERCEL_TOKEN
+
+# =================== deploy_bnpro_full.sh ===================
+#!/bin/bash
+# Full automation: ZIP → GitHub → Vercel
+./push_to_github.sh
+./deploy_bnpro_vercel.sh
+
+// =================== README.md ===================
+# BN Pro Trade Store
+
+Trade-only car detailing tools and products store. Next.js + Shopify + MongoDB.
+
+## Setup
+1. Copy .env.example → .env.local
+2. Fill credentials
+3. npm install
+4. npm run dev
+
+## Admin
+- Dashboard: /admin/dashboard
+- Mock users in mock_trade_users.json
+
+## Deployment
+- Use push_to_github.sh, deploy_bnpro_vercel.sh, or deploy_bnpro_full.sh
